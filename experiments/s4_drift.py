@@ -37,8 +37,9 @@ def main() -> None:
         "Thompson sampling": lambda: ThompsonFloors(S),
         "Discounted TS": lambda: ThompsonFloors(S, gamma=0.98, name="Discounted TS"),
         "Predicted floor (per format)": lambda: PredictedFloor(before.segments, group="format"),
-        "Predicted floor (adaptive)": lambda: PredictedFloor(before.segments, group="format", level_gamma=0.97,
-                                                             name="Predicted floor (adaptive)"),
+        # Forgets old bid levels (half-life ~34 batches) and keeps a 3% holdout so levels stay measurable.
+        "Predicted floor (adaptive)": lambda: PredictedFloor(before.segments, group="format", level_gamma=0.98,
+                                                             min_holdout=0.03, name="Predicted floor (adaptive)"),
     }
     all_rows = []
     for name, after in scenarios(before).items():

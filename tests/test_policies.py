@@ -55,8 +55,8 @@ def test_predicted_floor_levels_pool_rare_segments():
     p.lvl_n[0], p.lvl_s[0] = 1000, 1000 * np.log(2.0)
     lv = p.levels()
     assert abs(lv[0] - 2.0) < 0.15                        # well-measured segment trusts its own data
-    sibling = [i for i, s in enumerate(m.segments) if s.geo == m.segments[0].geo
-               and s.fmt == m.segments[0].fmt and i != 0][0]
+    sibling = next(i for i, s in enumerate(m.segments)
+                   if s.geo == m.segments[0].geo and s.fmt == m.segments[0].fmt and i != 0)
     assert 1.5 < lv[sibling] <= lv[0]                     # unmeasured sibling borrows from the parent group
 
 

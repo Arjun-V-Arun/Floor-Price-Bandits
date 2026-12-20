@@ -7,7 +7,7 @@ every figure.
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
 INK = "#191919"
 INK_SECONDARY = "#666666"

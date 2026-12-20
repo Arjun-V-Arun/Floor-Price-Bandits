@@ -122,7 +122,7 @@ class Market:
     def n_segments(self) -> int:
         return len(self.segments)
 
-    def with_changes(self, **changes) -> "Market":
+    def with_changes(self, **changes) -> Market:
         """A new market with some config fields changed (same segment interactions)."""
         return Market(replace(self.config, **changes), seed=self._seed)
 
