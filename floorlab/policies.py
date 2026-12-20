@@ -9,12 +9,15 @@ Batches, not single impressions, because real floor rules are pushed to the ad
 server every few minutes; the policy learns from what came back in between.
 
 Stage 2 policies treat each segment as its own bandit whose arms are a grid of
-floor prices.
+floor prices. Stage 3 adds a policy that predicts each segment's bid level and
+learns one shared multiplier on top of it. Stage 4 adds forgetting (discount
+factor gamma) so a policy can follow a market that moves.
 """
 from __future__ import annotations
 
 import numpy as np
 
+from .market import FORMATS, GEOS, Segment
 
 # 25 arms: no floor plus 24 log-spaced floors from $0.10 to $20 CPM.
 FLOOR_GRID = np.concatenate([[0.0], np.geomspace(0.1, 20.0, 24)])
@@ -186,3 +189,106 @@ class ThompsonFloors(_PerSegmentGrid):
         mean, sd = self.stats.posterior()
         draws = rng.normal(mean[present], sd[present])
         return draws.argmax(axis=1)
+
+
+# ---------------------------------------------------------------------------------------
+# Stage 3: predict each segment's bid level, learn a multiplier on it.
+# ---------------------------------------------------------------------------------------
+
+
+class PredictedFloor(Policy):
+    """floor = k x predicted bid level of the segment, with k learned by Thompson sampling.
+
+    Bid level: the geometric mean of the top bid, measured on a small holdout of
+    impressions sold with no floor (so bids are not censored or pushed up by a
+    floor). Rare segments borrow strength from their parent group (same geo and
+    format, any device), which borrows from the global level: partial pooling.
+
+    Multiplier k: one bandit over a grid of multipliers, shared by every
+    segment in a group ("shared" = all 27 segments, "format" = one per format).
+    Rewards are revenue divided by the segment's bid level, so a $5 video
+    impression and a $0.40 banner impression teach the same bandit.
+
+    gamma defaults to 0.99 because the rewards are not stationary: they are
+    measured against bid levels that are still being estimated, and without
+    forgetting, early evidence from badly estimated levels can lock the bandit
+    onto a wrong multiplier.
+
+    The holdout starts at `holdout` and shrinks by `holdout_decay` per batch down
+    to `min_holdout`: bid levels need many clean observations at first and only
+    upkeep later, and every unfloored impression costs revenue.
+
+    This mirrors how SSPs describe their own floors: predict what buyers will
+    pay, then set the floor from that prediction.
+    """
+
+    def __init__(self, segments: list[Segment], group: str = "shared", holdout: float = 0.10,
+                 min_holdout: float = 0.01, holdout_decay: float = 0.98,
+                 kappas: np.ndarray | None = None, pool_strength: float = 50.0,
+                 gamma: float = 0.99, level_gamma: float = 1.0, name: str | None = None) -> None:
+        self.kappas = np.geomspace(0.5, 5.0, 16) if kappas is None else np.asarray(kappas)
+        self.S = len(segments)
+        self.holdout = holdout
+        self.min_holdout = min(min_holdout, holdout)
+        self.holdout_decay = holdout_decay
+        self.k0 = pool_strength
+        self.level_gamma = level_gamma
+        if group == "shared":
+            self.group = np.zeros(self.S, dtype=int)
+        elif group == "format":
+            self.group = np.array([FORMATS.index(s.fmt) for s in segments])
+        elif group == "segment":
+            self.group = np.arange(self.S)
+        else:
+            raise ValueError(group)
+        self.parent = np.array([GEOS.index(s.geo) * len(FORMATS) + FORMATS.index(s.fmt) for s in segments])
+        self.n_parents = len(GEOS) * len(FORMATS)
+        self.stats = CellStats(int(self.group.max()) + 1, len(self.kappas), gamma)
+        self.lvl_n = np.zeros(self.S)          # holdout impressions with at least one bid
+        self.lvl_s = np.zeros(self.S)          # sum of log top bid
+        labels = {"shared": "shared k", "format": "per format", "segment": "per segment"}
+        self.name = name or f"Predicted floor ({labels[group]})"
+
+    def _posterior(self, present: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Posterior mean and sd of the normalised reward, for each present segment and multiplier."""
+        mean, sd = self.stats.posterior()
+        g = self.group[present]
+        return mean[g], sd[g]
+
+    def levels(self) -> np.ndarray:
+        n_all, s_all = self.lvl_n.sum(), self.lvl_s.sum()
+        g = s_all / n_all if n_all > 0 else 0.0
+        pn = np.bincount(self.parent, weights=self.lvl_n, minlength=self.n_parents)
+        ps = np.bincount(self.parent, weights=self.lvl_s, minlength=self.n_parents)
+        parent_mean = (ps + self.k0 * g) / (pn + self.k0)
+        seg_mean = (self.lvl_s + self.k0 * parent_mean[self.parent]) / (self.lvl_n + self.k0)
+        return np.exp(seg_mean)
+
+    def choose(self, seg, rng):
+        lvl = self.levels()
+        present = np.unique(seg)
+        mean, sd = self._posterior(present)
+        draws = rng.normal(mean, sd)
+        arm_by_seg = np.zeros(self.S, dtype=int)
+        arm_by_seg[present] = draws.argmax(axis=1)
+        self._arm = arm_by_seg[seg]
+        self._lvl = lvl[seg]
+        self._hold = rng.random(len(seg)) < self.holdout
+        self.holdout = max(self.min_holdout, self.holdout * self.holdout_decay)
+        floors = self.kappas[self._arm] * self._lvl
+        floors[self._hold] = 0.0
+        return floors
+
+    def update(self, seg, floors, revenue):
+        # 1. Bid level from the unfloored holdout: revenue there is the top bid itself.
+        if self.level_gamma < 1.0:
+            self.lvl_n *= self.level_gamma
+            self.lvl_s *= self.level_gamma
+        h = self._hold & (revenue > 0)
+        self.lvl_n += np.bincount(seg[h], minlength=self.S)
+        self.lvl_s += np.bincount(seg[h], weights=np.log(revenue[h]), minlength=self.S)
+        # 2. Multiplier bandit on the floored traffic, in units of the segment's bid level.
+        live = ~self._hold
+        self.stats.decay()
+        y = revenue[live] / self._lvl[live]
+        self.stats.add(self.group[seg[live]], self._arm[live], y)

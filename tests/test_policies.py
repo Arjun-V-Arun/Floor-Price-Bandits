@@ -42,3 +42,34 @@ def test_thompson_beats_no_floor_and_learns_good_floors():
     assert ts.rpm(80) > none.rpm(80) * 1.10
     assert ts.rpm(80) > 0.95 * ts.oracle_rpm(80)
     assert len(FLOOR_GRID) == 25 and FLOOR_GRID[0] == 0.0
+
+
+def test_predicted_floor_levels_pool_rare_segments():
+    from floorlab.policies import PredictedFloor
+
+    m = Market()
+    p = PredictedFloor(m.segments, group="format")
+    # No data yet: every level is exp(0) = 1.
+    assert np.allclose(p.levels(), 1.0)
+    # Give segment 0 lots of holdout data at top bid 2.0 and its siblings none.
+    p.lvl_n[0], p.lvl_s[0] = 1000, 1000 * np.log(2.0)
+    lv = p.levels()
+    assert abs(lv[0] - 2.0) < 0.15                        # well-measured segment trusts its own data
+    sibling = [i for i, s in enumerate(m.segments) if s.geo == m.segments[0].geo
+               and s.fmt == m.segments[0].fmt and i != 0][0]
+    assert 1.5 < lv[sibling] <= lv[0]                     # unmeasured sibling borrows from the parent group
+
+
+def test_predicted_floor_holdout_is_unfloored_and_shrinks():
+    from floorlab.policies import PredictedFloor
+
+    m = Market()
+    p = PredictedFloor(m.segments, group="shared", holdout=0.10, min_holdout=0.01, holdout_decay=0.5)
+    rng = np.random.default_rng(0)
+    seg = rng.integers(0, m.n_segments, 5000)
+    f = p.choose(seg, rng)
+    assert np.all(f[p._hold] == 0.0) and np.all(f[~p._hold] > 0.0)
+    assert 0.08 < p._hold.mean() < 0.12
+    for _ in range(10):
+        p.choose(seg, rng)
+    assert p.holdout == 0.01
