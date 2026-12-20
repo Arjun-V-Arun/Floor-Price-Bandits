@@ -24,6 +24,7 @@ POLICY_COLOURS = {
     "Discounted TS": SERIES[6],
     "Predicted floor (shared k)": SERIES[2],
     "Predicted floor (per format)": SERIES[5],
+    "Predicted floor (adaptive)": SERIES[4],
 }
 
 
@@ -59,14 +60,16 @@ def colour(name: str, fallback_index: int = 0) -> str:
 def label_line_ends(ax, items, min_gap_frac: float = 0.06) -> None:
     """Write each series name at the right end of its line, nudged apart so names never overlap.
 
-    items: list of (name, x_end, y_end).
+    items: list of (name, x_end, y_end, colour). A short dash in the series colour sits before
+    each name, so identity never depends on position alone.
     """
     lo, hi = ax.get_ylim()
     gap = (hi - lo) * min_gap_frac
     placed = []
-    for name, x, y in sorted(items, key=lambda it: it[2]):
+    for name, x, y, col in sorted(items, key=lambda it: it[2]):
         y_text = y if not placed else max(y, placed[-1] + gap)
         placed.append(y_text)
-        ax.annotate(name, (x, y), xytext=(x, y_text), textcoords="data", va="center",
-                    color=INK, fontsize=9, annotation_clip=False,
-                    xycoords="data", horizontalalignment="left")
+        ax.annotate("\u2014", (x, y_text), xytext=(0, 0), textcoords="offset points", va="center",
+                    color=col, fontsize=11, fontweight="bold", annotation_clip=False)
+        ax.annotate(name, (x, y_text), xytext=(14, 0), textcoords="offset points", va="center",
+                    color=INK, fontsize=9, annotation_clip=False)

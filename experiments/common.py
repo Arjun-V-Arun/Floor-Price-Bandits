@@ -87,7 +87,7 @@ def plot_regret(logs: dict[str, list[RunLog]], title: str, path: str, shift_at: 
         ax.plot(imps, mean, color=col)
         lo, hi = np.percentile(curves, [10, 90], axis=0)
         ax.fill_between(imps, lo, hi, color=col, alpha=0.12, linewidth=0)
-        ends.append((name, imps[-1] * 1.02, mean[-1]))
+        ends.append((name, imps[-1] * 1.02, mean[-1], col))
     if shift_at is not None:
         x = shift_at * BATCH / 1000.0
         ax.axvline(x, color=plotstyle.INK_SECONDARY, linewidth=1, linestyle="--")

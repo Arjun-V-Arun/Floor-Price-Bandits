@@ -62,7 +62,7 @@ def main() -> None:
         col = plotstyle.colour(name)
         ax.plot(t, mean, color=col)
         ax.fill_between(t, lo, hi, color=col, alpha=0.15, linewidth=0)
-        ends.append((name, t[-1] * 1.01, mean[-1]))
+        ends.append((name, t[-1] * 1.01, mean[-1], col))
     ax.set_xlabel("Impressions")
     ax.set_ylabel("Cumulative regret (expected clicks lost)")
     ax.set_title("Stage 0: Five creatives, CTR 4% to 8% (mean and 10th to 90th percentile, 40 runs)")
