@@ -3,9 +3,9 @@ q4_spike,Best static floor,0.8684,1.0409,1.0254,1.0246,1.0257,1.2502,0.82
 q4_spike,Thompson sampling,0.9519,1.0409,1.188,1.1838,1.1909,1.2502,0.95
 q4_spike,Discounted TS,0.9227,1.0409,1.1157,1.1129,1.1158,1.2502,0.892
 q4_spike,Predicted floor (per format),1.0054,1.0409,1.1922,1.185,1.1987,1.2502,0.954
-q4_spike,Predicted floor (adaptive),0.9921,1.0409,1.1415,1.1326,1.1477,1.2502,0.913
+q4_spike,Predicted floor (adaptive),1.0,1.0409,1.1948,1.1804,1.2052,1.2502,0.956
 january_drop,Best static floor,0.8684,1.0409,0.4805,0.4803,0.4807,0.6244,0.77
 january_drop,Thompson sampling,0.9519,1.0409,0.47,0.464,0.4742,0.6244,0.753
 january_drop,Discounted TS,0.9227,1.0409,0.4999,0.4464,0.5512,0.6244,0.801
 january_drop,Predicted floor (per format),1.0054,1.0409,0.5263,0.479,0.5785,0.6244,0.843
-january_drop,Predicted floor (adaptive),0.9921,1.0409,0.576,0.5636,0.5827,0.6244,0.922
+january_drop,Predicted floor (adaptive),1.0,1.0409,0.5841,0.5573,0.6019,0.6244,0.935
