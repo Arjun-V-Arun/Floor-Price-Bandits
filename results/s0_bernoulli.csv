@@ -1,0 +1,4 @@
+policy,regret_at_10k_mean,regret_at_20k_mean,regret_at_20k_sd,second_half_share
+Epsilon-greedy,57.0,90.9,75.9,0.37
+UCB,158.6,291.7,12.0,0.46
+Thompson sampling,60.3,78.7,38.5,0.23
